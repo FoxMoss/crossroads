@@ -277,6 +277,8 @@ var mcpCatalog = map[string]mcpEntry{
 	"GET /api/admin/reviewer-pay/reviewers/{userID}/compensation": {tool: "admin_get_reviewer_compensation", scope: auth.ScopeAdminRead, desc: "A reviewer's pay, as they see it."},
 
 	// Admin: changing things.
+	"POST /api/admin/poirot/lapses": {tool: "admin_send_all_lapses_to_poirot", scope: auth.ScopeAdminWrite, confirm: true,
+		desc: "Sends every project's Lapse timelapses (public ones on its Hackatime projects and every linked one) to Poirot for processing."},
 	"POST /api/admin/profile-reports/resolve": {tool: "admin_resolve_profile_reports", scope: auth.ScopeAdminWrite, confirm: true,
 		desc: "Resolves every open report of someone's profile; clear: true also empties their profile box."},
 	"PATCH /api/admin/users/{userID}": {tool: "admin_update_user", scope: auth.ScopeAdminWrite, confirm: true,

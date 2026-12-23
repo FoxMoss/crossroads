@@ -16,6 +16,7 @@
 	import ProfileReports from '#lib/admin/ProfileReports.svelte';
 	import Announce from '#lib/admin/Announce.svelte';
 	import EventPollResponses from '#lib/admin/EventPollResponses.svelte';
+	import Poirot from '#lib/admin/Poirot.svelte';
 	import { track } from '#lib/usage.js';
 	import { isSuperadmin } from '#lib/session.svelte.js';
 
@@ -27,6 +28,7 @@
 		reports: ['Reported profiles', ProfileReports],
 		stats: ['Stats', Stats],
 		poll: ['Event poll', EventPollResponses],
+		poirot: ['Poirot', Poirot],
 		orders: ['Orders', Fulfilment],
 		shop: ['Shop items', ShopItems],
 		stamps: ['Special stamp types', StampTypes],

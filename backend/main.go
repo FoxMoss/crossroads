@@ -282,7 +282,7 @@ func main() {
 	}
 	// Lapse timelapses for reviewers: read-only, public and unlisted ones
 	// only, so it needs no key. Dev mode fakes it (devlapse/).
-	lapseConfig := lapse.Config{BaseURL: os.Getenv("LAPSE_API_URL")}
+	lapseConfig := lapse.Config{BaseURL: os.Getenv("LAPSE_API_URL"), PoirotURL: os.Getenv("POIROT_API_URL"), PoirotSecret: os.Getenv("POIROT_SECRET")}
 	if devMode {
 		lapseConfig.BaseURL = "http://localhost" + addr + "/dev/lapse"
 	}

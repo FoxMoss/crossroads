@@ -236,6 +236,7 @@ func (a *API) signedInRoutes(r chi.Router) {
 	r.Route("/admin", func(r chi.Router) {
 		r.Use(auth.RequireRole(db.UserRoleAdmin))
 		r.Get("/activity", a.adminActivity)
+		r.Post("/poirot/lapses", a.adminSendAllLapsesToPoirot)
 		r.Get("/users", a.adminListUsers)
 		r.Get("/profile-reports", a.adminProfileReports)
 		r.Post("/profile-reports/resolve", a.adminResolveProfileReports)

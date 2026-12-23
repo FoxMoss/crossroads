@@ -102,6 +102,7 @@ var mcpRoutes = []mcpRoute{
 	{Method: "PATCH", Pattern: "/api/review/templates/{templateID}", Handler: "updateFeedbackTemplate", Body: "{\"additionalProperties\":false,\"properties\":{\"body\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"}},\"type\":\"object\"}"},
 	{Method: "DELETE", Pattern: "/api/review/templates/{templateID}", Handler: "deleteFeedbackTemplate"},
 	{Method: "GET", Pattern: "/api/admin/activity", Handler: "adminActivity", Query: []string{"days", "min_minutes"}},
+	{Method: "POST", Pattern: "/api/admin/poirot/lapses", Handler: "adminSendAllLapsesToPoirot"},
 	{Method: "GET", Pattern: "/api/admin/users", Handler: "adminListUsers", Query: []string{"q"}},
 	{Method: "GET", Pattern: "/api/admin/profile-reports", Handler: "adminProfileReports"},
 	{Method: "POST", Pattern: "/api/admin/profile-reports/resolve", Handler: "adminResolveProfileReports", Body: "{\"additionalProperties\":false,\"properties\":{\"clear\":{\"type\":\"boolean\"},\"user_id\":{\"type\":\"integer\"}},\"type\":\"object\"}"},
