@@ -3,7 +3,8 @@
 // people.
 //
 //   - Every Hackatime project has two public timelapses, owned by the
-//     Hackatime account asked about.
+//     Hackatime account asked about, and with a program key (as Lapse does
+//     with admin:read) an unlisted one as well.
 //   - A timelapse ID made of a Slack ID, an underscore and anything else
 //     (U0123ABC_desk1) is an unlisted timelapse owned by that Slack ID, for
 //     linking: link one with your own Slack ID, or someone else's to see it
@@ -45,17 +46,21 @@ func (f *Fake) Routes() chi.Router {
 
 func (f *Fake) forProject(w http.ResponseWriter, r *http.Request) {
 	hkt, project := r.URL.Query().Get("hackatimeUserId"), r.URL.Query().Get("projectKey")
+	keyed := strings.HasPrefix(r.Header.Get("Authorization"), "Bearer pk_lapse_")
 	var out []map[string]any
-	for i := range 2 {
+	for i := range 3 {
+		if i == 2 && !keyed {
+			break
+		}
 		h := fnv.New32a()
 		fmt.Fprintf(h, "%s/%s/%d", hkt, project, i)
 		id := fmt.Sprintf("dev%09d", h.Sum32()%1e9)
 		f.mu.Lock()
 		f.owners[id] = owner{hackatimeID: hkt}
 		f.mu.Unlock()
-		// Two sessions in the last fortnight: 2h and 45m.
-		created := time.Now().Add(-time.Duration(3+i*6) * 24 * time.Hour).Truncate(time.Hour)
-		out = append(out, timelapse(id, fmt.Sprintf("%s, session %d", project, i+1), "PUBLIC", created, []int{7200, 2700}[i], owner{hackatimeID: hkt}, ""))
+		// Sessions in the last fortnight: 2h and 45m public, 1h30m unlisted.
+		created := time.Now().Add(-time.Duration([]int{3, 9, 5}[i]) * 24 * time.Hour).Truncate(time.Hour)
+		out = append(out, timelapse(id, fmt.Sprintf("%s, session %d", project, i+1), []string{"PUBLIC", "PUBLIC", "UNLISTED"}[i], created, []int{7200, 2700, 5400}[i], owner{hackatimeID: hkt}, ""))
 	}
 	write(w, map[string]any{"count": len(out), "timelapses": out})
 }

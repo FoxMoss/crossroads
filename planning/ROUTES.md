@@ -66,6 +66,11 @@ interface Me {
   // off, and riding the landing page's trains, null until they've answered.
   dms_enabled: boolean;
   on_landing_page: boolean | null;
+  // Reviewers: DMs about HQ's feedback on their reviews, and about reviews
+  // sent back for them to change. On until turned off.
+  feedback_dms_enabled: boolean;
+  sent_back_dms_enabled: boolean;
+  unseen_feedback: number; // HQ's feedback they haven't looked at yet
 }
 
 interface Project {
@@ -86,6 +91,7 @@ interface Project {
   hackatime_seconds?: number;   // its Hackatime time since the event started, right now
   unsubmitted_seconds?: number; // how much a submission right now would claim (with a ship in review, the time since it; 0 if hard-rejected)
   owner_unsubmitted_seconds?: number; // the most they have unsubmitted across all their projects together
+  min_ship_seconds?: number; // the least new time shipping now needs: 3600, or 0 right after a soft reject
   hackatime_error?: string;     // set instead of the three above if Hackatime couldn't be asked
   submissions: Submission[];    // newest first
 }
@@ -258,8 +264,6 @@ Reviewer and admin shapes are listed with their routes below.
 | GET | `/api/assistant-prompts/{name}` | signed in | A prompt to copy into an AI assistant: `create_project`, or `ship_project` with `?project=` |
 | POST | `/api/mcp` | access token | The MCP server for people's own AI assistants ([MCP.md](MCP.md)) |
 | GET | `/api/community` | signed in | The community goal: hours shipped by everyone so far |
-| GET | `/api/event-poll` | signed in | The departure-date poll: the dates, votes for each, and yours |
-| PUT | `/api/event-poll/vote` | signed in | Vote for a departure date, or change your vote |
 | GET | `/api/projects` | signed in | Their projects |
 | POST | `/api/projects` | signed in | Create a project |
 | GET | `/api/projects/{id}` | owner | One project, with live Hackatime numbers |
@@ -477,6 +481,7 @@ The submission claims the project's Hackatime time that nobody has claimed yet. 
 | 409 | It's already waiting for review |
 | 409 | Their Hackatime links changed mid-request; try again |
 | 422 | No new time since its last approval, or its new time was already claimed by another of their projects (the two cases have different messages) |
+| 422 | Less than an hour of new time (`min_ship_seconds` on `GET /projects/{id}`). Shipping again after a soft reject has no minimum |
 | 404 | The special stamp isn't theirs |
 | 409 | The special stamp has already been used |
 | 422 | The special stamp has no effect (it's only a collectible) |
@@ -635,13 +640,14 @@ Claims a stamp of the type with that claim code (the platform's `/claim/{code}` 
 
 ### `PATCH /api/me`
 
-Changes any of `name`, `dms_enabled` and `on_landing_page`, all at once or none (a bad name changes nothing). Answers like `GET /api/me`; `422` if the body has none of them.
+Changes any of `name`, `dms_enabled`, `on_landing_page`, `feedback_dms_enabled` and `sent_back_dms_enabled`, all at once or none (a bad name changes nothing). Answers like `GET /api/me`; `422` if the body has none of them.
 
 `{"name": "Max"}` changes the name the site shows (people click their name in the top bar). It's trimmed, inner runs of spaces become one, and it has to be 1 to 50 characters with nothing invisible in it. Signing in then leaves it alone; `{"name": null}` goes back to the name on their Hack Club account. `/api/me`'s `name_customized` says which it is. Their legal `first_name` and `last_name` don't change: the Unified YSWS DB and Airtable orders use those.
 
-The settings page's two choices are `true` or `false`:
+The settings page's choices are `true` or `false`:
 
 - `dms_enabled`: whether Tickets, Please DMs them on Slack about their projects. On until they turn it off; DMs waiting to go out when they do aren't sent.
+- `feedback_dms_enabled`, `sent_back_dms_enabled`: the same for reviewers, about HQ's feedback on their reviews and about reviews sent back for them to change. Settings shows them to reviewers and admins only.
 - `on_landing_page`: whether their Slack picture can ride the landing page's trains (`GET /api/riders`). `/api/me` has it `null` until they've answered, and the platform asks anyone who hasn't. Saying no takes them off straight away.
 
 ### The Smugglers' Emporium
@@ -940,6 +946,8 @@ interface ReviewResult {
 - **`GET /api/review/projects/{id}`** → `200 {submission_id}`: the project's latest ship, at any stage, so a link to someone else's project (`/projects/{id}`, which only its owner can open) takes a reviewer to its review page. `404` if there's no such project, or it's never been shipped.
 - **`PATCH /api/review/projects/{id}`** `{"demo_url": "https://...", "screenshot_url": "https://...", "category": "game", "hardware": true}` → `200 Project`: anyone who can review fixes a shipped project's demo link, screenshot or category, or moves it to the other queue (`hardware`), even while it's in review, instead of rejecting it for a wrong one. Fields left out aren't changed and none can be emptied (`422`, and for an unknown category or a category on a hardware project). Moving it clears its category: one moved to hardware gets `cad` if its repo is only CAD, and one moved to software has none until a reviewer picks one (in the same request, or after). Each change is a comment on the latest ship that the maker sees ("A reviewer changed the demo link to … (it was …)", "A reviewer changed the category to Game (it was Webapp).", "A reviewer changed the project to Hardware (it was Software)."); comments aren't reviews, so it isn't paid. `403` on their own project, `409` if it was never shipped.
 - **`PUT /api/review/projects/{id}/resubmit-block`** `{"blocked": false}` or `{"blocked": true, "reason": "..."}` → `200 {resubmit_blocked, resubmit_block}`. HQ and admins only; not on their own project. Blocking takes back the project's tickets like a hard reject, and is `409` while it has a ship in review (hard-reject that ship instead). Allowing it with `"restore_stamps": true` gives back what was taken; without it they stay taken.
+- **`GET /api/review/feedback`** → HQ's feedback on the viewer's own reviews, latest first (at most 200): `{id, submission_id, project_name, by, decision, feedback, technical_features, justification, maker_feedback, created_at, seen}`. The review is as they wrote it, before any edits by HQ. HQ writes it as `reviewer_feedback` with its decision (`POST /api/review/submissions/{id}`), when signing off or rejecting someone else's review; anywhere else that's a `422`.
+- **`POST /api/review/feedback/seen`** `{"up_to": 12}` → `204`. They've seen their feedback up to that id, so it leaves `unseen_feedback` on `/api/me`.
 - **`GET /api/review/hard-rejects`** → hard rejects waiting for their check, the oldest first: `{submission_id, project_id, project_name, owner_name, owner_first_name, owner_last_name, reviewer_name, stage, feedback, reason, new_seconds, rejected_at, held, forfeited_stamps, shipped_again}`. HQ and admins only. `held: false` is one from before checks existed (migration 46), which already took effect.
 - **`POST /api/review/submissions/{id}/hard-reject-check`** `{"verdict": "uphold" | "soften" | "requeue", "note": "...", "restore_stamps": false}` → `204`. HQ and admins only; not on their own project. `uphold`: it takes effect (blocked, tickets taken back, the `rejected` DM). `soften`: it goes out as a soft reject. `requeue` (needs `note`): back to the review queue, its owner told nothing. On one that already took effect, `soften` lets the project back in and `requeue` undoes it like `reopen`; letting a project back in or undoing its rejection any other way counts as not upholding. `409` if nothing's waiting. Reviewer pay pays a hard reject in full only once upheld. The review page shows HQ and admins this as **Hard reject check**.
 - **`POST /api/review/submissions/{id}/reopen`** `{"reason": "...", "restore_stamps": false}` → `204`: undoes a rejection. HQ and admins only. `409` if it isn't rejected, the project has been shipped again since, its Hackatime projects have changed, or another of their ships has claimed its time since (see INTERNALS.md, "Hours accounting"). Not a review: it doesn't count toward pay. `restore_stamps: true` gives back the tickets a hard reject took.
@@ -1262,21 +1270,6 @@ interface Community {
 ```
 
 `seconds` is the `new_seconds` of every participant's submission made between `starts_at` and `ends_at`. A ship counts as soon as it's submitted, without waiting for review, and drops out if it's rejected; a reviewer cutting its hours doesn't change it. The goal and deadline are `communityGoal` in `backend/main.go`.
-
-## Departure-date poll
-
-On Home, above the train: which date participants would rather the trip leave on. One vote each; voting again changes it. The dates are `EventDateOptions` in `backend/api/eventpoll.go`. It closes at midnight Eastern at the end of Dec 13, 2026 (`EventPollCloses`): after that, voting and retracting are `409` and Home no longer opens the poll.
-
-**`GET /api/event-poll`** → `200`, and **`PUT /api/event-poll/vote`** `{"choice": "feb-9"}` → `200` with the same body after saving (`422` if `choice` isn't one of the dates):
-
-```ts
-interface EventPoll {
-  options: { id: string; label: string; votes: number }[]; // "feb-9" "Feb 9th", "feb-16" "Feb 16th"
-  mine: string | null; // the id they voted for
-  closes_at: string;    // when voting ends
-  closed: boolean;      // it has
-}
-```
 
 ## Riders
 

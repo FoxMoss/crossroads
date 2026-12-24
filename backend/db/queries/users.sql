@@ -55,7 +55,9 @@ select exists (select 1 from users where hca_id = $1);
 -- The settings page's choices; a null one stays as it is.
 update users
 set dms_enabled = coalesce(sqlc.narg(dms_enabled), dms_enabled),
-    on_landing_page = coalesce(sqlc.narg(on_landing_page), on_landing_page)
+    on_landing_page = coalesce(sqlc.narg(on_landing_page), on_landing_page),
+    feedback_dms_enabled = coalesce(sqlc.narg(feedback_dms_enabled), feedback_dms_enabled),
+    sent_back_dms_enabled = coalesce(sqlc.narg(sent_back_dms_enabled), sent_back_dms_enabled)
 where id = sqlc.arg(id)
 returning *;
 
@@ -65,7 +67,7 @@ update users set emporium_access_at = $2, emporium_note = $3, emporium_granted_b
 returning *;
 
 -- name: SetUserPermissions :one
-update users set can_review = $2, can_fraud_review = $3, can_hq_review = $4 where id = $1
+update users set can_review = $2, can_fraud_review = $3, can_hq_review = $4, can_hardware_fraud_review = $5 where id = $1
 returning *;
 
 -- name: GetUserByEmail :one

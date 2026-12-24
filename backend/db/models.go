@@ -143,6 +143,8 @@ const (
 	ProjectDmKindReopened        ProjectDmKind = "reopened"
 	ProjectDmKindResubmitAllowed ProjectDmKind = "resubmit_allowed"
 	ProjectDmKindWelcome         ProjectDmKind = "welcome"
+	ProjectDmKindReviewFeedback  ProjectDmKind = "review_feedback"
+	ProjectDmKindReviewSentBack  ProjectDmKind = "review_sent_back"
 )
 
 func (e *ProjectDmKind) Scan(src interface{}) error {
@@ -186,7 +188,9 @@ func (e ProjectDmKind) Valid() bool {
 		ProjectDmKindRejected,
 		ProjectDmKindReopened,
 		ProjectDmKindResubmitAllowed,
-		ProjectDmKindWelcome:
+		ProjectDmKindWelcome,
+		ProjectDmKindReviewFeedback,
+		ProjectDmKindReviewSentBack:
 		return true
 	}
 	return false
@@ -199,6 +203,8 @@ func AllProjectDmKindValues() []ProjectDmKind {
 		ProjectDmKindReopened,
 		ProjectDmKindResubmitAllowed,
 		ProjectDmKindWelcome,
+		ProjectDmKindReviewFeedback,
+		ProjectDmKindReviewSentBack,
 	}
 }
 
@@ -1039,6 +1045,19 @@ type ReviewCrunchPeriod struct {
 	CreatedAt        time.Time
 }
 
+type ReviewFeedback struct {
+	ID                int64
+	ShipEventID       int64
+	SubmissionID      int64
+	ReviewerID        int64
+	Feedback          string
+	TechnicalFeatures *string
+	Justification     *string
+	MakerFeedback     *string
+	CreatedAt         time.Time
+	SeenAt            *time.Time
+}
+
 type ReviewInvoice struct {
 	ID         int64
 	ReviewerID int64
@@ -1110,6 +1129,7 @@ type ReviewSetting struct {
 	AutoPayReviewTicketsBy *int64
 	BonusesFrom            time.Time
 	FinalChecksHalfFrom    time.Time
+	AutoUpholdHardRejects  bool
 }
 
 type ReviewSkip struct {
@@ -1329,33 +1349,36 @@ type UsageEvent struct {
 }
 
 type User struct {
-	ID                 int64
-	HcaID              string
-	SlackID            *string
-	Email              string
-	Name               string
-	VerificationStatus string
-	YswsEligible       bool
-	Role               UserRole
-	Stamps             int32
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
-	FirstName          string
-	LastName           string
-	Birthday           *time.Time
-	PhoneNumber        *string
-	Address            []byte
-	CanReview          bool
-	CanFraudReview     bool
-	CanHqReview        bool
-	ReviewerNote       *string
-	EmporiumAccessAt   *time.Time
-	EmporiumNote       *string
-	EmporiumGrantedBy  *int64
-	NameCustomized     bool
-	DmsEnabled         bool
-	OnLandingPage      *bool
-	ProfileHtml        string
-	Corkboard          []byte
-	ProfilePublicAt    *time.Time
+	ID                     int64
+	HcaID                  string
+	SlackID                *string
+	Email                  string
+	Name                   string
+	VerificationStatus     string
+	YswsEligible           bool
+	Role                   UserRole
+	Stamps                 int32
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	FirstName              string
+	LastName               string
+	Birthday               *time.Time
+	PhoneNumber            *string
+	Address                []byte
+	CanReview              bool
+	CanFraudReview         bool
+	CanHqReview            bool
+	ReviewerNote           *string
+	EmporiumAccessAt       *time.Time
+	EmporiumNote           *string
+	EmporiumGrantedBy      *int64
+	NameCustomized         bool
+	DmsEnabled             bool
+	OnLandingPage          *bool
+	ProfileHtml            string
+	Corkboard              []byte
+	ProfilePublicAt        *time.Time
+	CanHardwareFraudReview bool
+	FeedbackDmsEnabled     bool
+	SentBackDmsEnabled     bool
 }

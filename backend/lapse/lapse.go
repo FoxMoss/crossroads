@@ -4,6 +4,10 @@
 // no key is needed: a project's public timelapses are found through its
 // Hackatime project, and its maker links unlisted ones themselves.
 //
+// With a program key (pk_lapse_..., made by Lapse's admins) that has the
+// timelapse:read and admin:read scopes, Lapse lists a Hackatime project's
+// unlisted timelapses too, so nobody has to link them.
+//
 // When someone publishes a timelapse onto a Hackatime project, Lapse sends
 // its time to Hackatime as heartbeats (language "Lapse", category
 // "timelapsing"), so that time is already in the project's Hackatime time.
@@ -37,10 +41,14 @@ type Config struct {
 	PoirotURL    string // https://430408f31a-541259.k.hackclub.dev/
 	PoirotSecret string
 	WebURL       string // the site, for links; defaults to https://lapse.hackclub.com
+	// Optional: a program key with timelapse:read and admin:read, so
+	// ForProject lists unlisted timelapses too.
+	ProgramKey string
 }
 
 type Client struct {
 	baseURL, webURL, poirotURL, poirotSecret string
+	programKey                               string
 	http                                     *http.Client
 }
 
@@ -50,9 +58,14 @@ func New(cfg Config) *Client {
 		poirotURL:    strings.TrimRight(cmp.Or(cfg.PoirotURL, "https://430408f31a-541259.k.hackclub.dev/"), "/"),
 		poirotSecret: cfg.PoirotSecret,
 		webURL:       strings.TrimRight(cmp.Or(cfg.WebURL, "https://lapse.hackclub.com"), "/"),
+		programKey:   strings.TrimSpace(cfg.ProgramKey),
 		http:         &http.Client{Timeout: 15 * time.Second},
 	}
 }
+
+// ListsUnlisted says whether ForProject finds unlisted timelapses as well
+// as public ones: whether there's a program key.
+func (c *Client) ListsUnlisted() bool { return c.programKey != "" }
 
 // Timelapse is a published timelapse.
 type Timelapse struct {
@@ -89,7 +102,8 @@ func (c *Client) URL(id string) string { return c.webURL + "/timelapse/" + url.P
 
 // ForProject returns someone's timelapses on one of their Hackatime projects,
 // by their Hackatime account number and the project's exact name. Without a
-// key Lapse only returns the public ones.
+// program key Lapse only returns the public ones; with one, unlisted ones too
+// (and ones still rendering, with no playback URL yet).
 func (c *Client) ForProject(ctx context.Context, hackatimeUserID, project string) ([]Timelapse, error) {
 	var data struct {
 		Timelapses []timelapseJSON `json:"timelapses"`
@@ -194,13 +208,17 @@ func deref(s *string) string {
 	return *s
 }
 
-// get calls a Lapse procedure and unwraps its {ok, data} envelope into out.
+// get calls a Lapse procedure and unwraps its {ok, data} envelope into out,
+// with the program key if there is one.
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path+"?"+query.Encode(), nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
+	if c.programKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.programKey)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("lapse: %w", err)

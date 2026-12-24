@@ -72,7 +72,6 @@ var (
 	confirmProperty = map[string]any{"type": "boolean", "const": true,
 		"description": "True only once the person has said yes to exactly this, in this conversation, after you showed them what it will do."}
 	hideField = map[string]any(nil)
-	csvHidden = map[string]map[string]any{"format": hideField}
 	dateRange = map[string]map[string]any{
 		"from":   {"type": "string", "format": "date", "description": "First day, YYYY-MM-DD (US Eastern). Leave out both for this week."},
 		"to":     {"type": "string", "format": "date", "description": "Last day, YYYY-MM-DD, included."},
@@ -97,6 +96,7 @@ var mcpCatalog = map[string]mcpEntry{
 	"GET /api/assistant-actions/{actionID}":          {why: "approving what an assistant asked is for its owner, on the site; get_assistant_action is the assistant's view"},
 	"POST /api/assistant-actions/{actionID}/approve": {why: "approving what an assistant asked is for its owner, on the site"},
 	"POST /api/assistant-actions/{actionID}/decline": {why: "deciding what an assistant asked is for its owner, on the site"},
+	"POST /api/review/feedback/seen":                 {why: "it means the reviewer has read it themselves, on the site"},
 	"GET /api/me":                                    {why: handWritten + " (whoami)"},
 	"GET /api/hackatime/projects":                    {why: handWritten},
 	"GET /api/projects":                              {why: handWritten},
@@ -131,7 +131,6 @@ var mcpCatalog = map[string]mcpEntry{
 
 	// The participant's account: reading.
 	"GET /api/community":         {tool: "get_community_goal", scope: auth.ScopeAccountRead, desc: "The community goal: hours everyone has shipped so far, toward the target."},
-	"GET /api/event-poll":        {tool: "get_event_poll", scope: auth.ScopeAccountRead, desc: "The event date poll: the dates, how many voted for each, and the participant's own vote."},
 	"GET /api/featured-projects": {tool: "list_featured_projects", scope: auth.ScopeAccountRead, desc: "The featured projects on the home page's train, in order."},
 	"GET /api/people":            {tool: "list_people", scope: auth.ScopeAccountRead, desc: "People with a public profile, most approved hours first.", fields: map[string]map[string]any{"q": {"description": "Part of a name to search for."}, "sort": {"description": "How to sort; leave out for most approved hours first."}}},
 	"GET /api/people/projects":   {tool: "list_public_projects", scope: auth.ScopeAccountRead, desc: "Everyone's public projects, most approved hours first.", fields: map[string]map[string]any{"q": {"description": "Part of a project name to search for."}, "sort": {"description": "How to sort; leave out for most approved hours first."}}},
@@ -146,17 +145,13 @@ var mcpCatalog = map[string]mcpEntry{
 
 	// The participant's account: changing it.
 	"PATCH /api/me": {tool: "update_my_settings", scope: auth.ScopeAccountWrite,
-		desc: "Changes the participant's display name (null goes back to their Hack Club name), whether the Slack bot DMs them about their projects (dms_enabled), and whether they ride the landing page's trains (on_landing_page). Fields left out don't change."},
+		desc: "Changes the participant's display name (null goes back to their Hack Club name), whether the Slack bot DMs them about their projects (dms_enabled), about HQ's feedback on their reviews (feedback_dms_enabled) and about reviews sent back for them to change (sent_back_dms_enabled), and whether they ride the landing page's trains (on_landing_page). Fields left out don't change."},
 	"PUT /api/me/profile-box": {tool: "set_profile_box", scope: auth.ScopeAccountWrite,
 		desc: "Sets the box on the participant's public profile, as HTML (it's sanitized). \"\" clears it. Everyone signed in can see it."},
 	"PUT /api/me/corkboard": {tool: "set_corkboard", scope: auth.ScopeAccountWrite,
 		desc: "Replaces where the participant's special stamps are pinned on their profile's corkboard, drawn in order (last on top). Only their own stamps, each once."},
 	"POST /api/me/profile-public": {tool: "make_profile_public", scope: auth.ScopeAccountWrite, confirm: true,
 		desc: "Makes the participant's profile and projects public to everyone signed in. It can't be undone."},
-	"PUT /api/event-poll/vote": {tool: "vote_event_date", scope: auth.ScopeAccountWrite,
-		desc: "Sets or changes the participant's vote in the event date poll. Use a choice from get_event_poll."},
-	"DELETE /api/event-poll/vote": {tool: "retract_event_date_vote", scope: auth.ScopeAccountWrite,
-		desc: "Takes back the participant's vote in the event date poll."},
 	"POST /api/people/{userID}/report": {tool: "report_profile", scope: auth.ScopeAccountWrite, confirm: true, required: []string{"reason"},
 		desc: "Reports someone's profile to the organizers, with the reason."},
 	"PUT /api/people/{userID}/star": {tool: "star_profile", scope: auth.ScopeAccountWrite,
@@ -185,7 +180,7 @@ var mcpCatalog = map[string]mcpEntry{
 
 	// Reviewing: reading.
 	"GET /api/review/queue": {tool: "review_list_queue", scope: auth.ScopeReviewRead, desc: "The ships waiting in one review queue, priority first then oldest, and how many are in each queue.",
-		fields: map[string]map[string]any{"stage": {"enum": []string{"review", "hardware", "fraud", "hq"}, "description": "Which queue; leave out for review."}}},
+		fields: map[string]map[string]any{"stage": {"enum": []string{"review", "hardware", "fraud", "hardware_fraud", "hq"}, "description": "Which queue; leave out for review."}}},
 	"GET /api/review/stats":          {tool: "review_get_stats", scope: auth.ScopeReviewRead, desc: "This week's and the all-time reviewer leaderboards, and how the queue is doing."},
 	"GET /api/review/bonuses":        {tool: "review_get_bonuses", scope: auth.ScopeReviewRead, desc: "The reviewer's own reviews today and this week toward bonuses, and who's in the lead."},
 	"GET /api/review/reviewer-stats": {tool: "review_get_reviewer_stats", scope: auth.ScopeReviewRead, desc: "How many reviews each reviewer made in a period, by stage.", fields: dateRange},
@@ -196,6 +191,7 @@ var mcpCatalog = map[string]mcpEntry{
 		desc:   "Everything about one ship for reviewing it: the project and its earlier ships, the timeline, who made it, Hackatime now, the automatic checks, and who holds the claim.",
 		fields: map[string]map[string]any{"evidence": {"enum": []string{"0", "1"}, "description": "\"0\" skips the slow automatic checks."}}},
 	"GET /api/review/hard-rejects":                      {tool: "review_list_hard_reject_checks", scope: auth.ScopeReviewRead, desc: "For HQ and admins: the hard rejects waiting for a check, oldest first."},
+	"GET /api/review/feedback":                          {tool: "review_list_feedback", scope: auth.ScopeReviewRead, desc: "HQ's feedback on the reviewer's own reviews, latest first, with the review each is about. seen is false for what they haven't opened on the site yet."},
 	"GET /api/review/compensation":                      {tool: "review_get_my_pay", scope: auth.ScopeReviewRead, desc: "The reviewer's own pay: trial progress, what they're owed, and their invoices."},
 	"GET /api/review/compensation/invoices/{invoiceID}": {tool: "review_get_invoice", scope: auth.ScopeReviewRead, desc: "One of the reviewer's invoices and its lines."},
 	"GET /api/review/past": {tool: "review_list_past", scope: auth.ScopeReviewRead, desc: "Decided ships, latest first (at most 200): the reviewer's own, or (HQ and admins) everyone's.",
@@ -209,9 +205,9 @@ var mcpCatalog = map[string]mcpEntry{
 	// Reviewing: acting. A person decides; the assistant helps.
 	"POST /api/review/next": {tool: "review_claim_next", scope: auth.ScopeReviewWrite,
 		desc:   "Claims the next ship in a queue for the reviewer, for 30 minutes, and says which. Nothing left answers no content.",
-		fields: map[string]map[string]any{"stage": {"enum": []string{"review", "hardware", "fraud", "hq"}}}},
+		fields: map[string]map[string]any{"stage": {"enum": []string{"review", "hardware", "fraud", "hardware_fraud", "hq"}}}},
 	"POST /api/review/submissions/{submissionID}": {tool: "review_decide", scope: auth.ScopeReviewWrite, confirm: true, required: []string{"action", "stage"},
-		desc:   "Records the reviewer's decision on a ship they've claimed. The reviewer decides, having tried the project themselves: never decide for them, and never approve hours they haven't checked. stage is the ship's current status, from review_get_ship. A rejection needs feedback, written for the maker.",
+		desc:   "Records the reviewer's decision on a ship they've claimed. The reviewer decides, having tried the project themselves: never decide for them, and never approve hours they haven't checked. stage is the ship's current status, from review_get_ship. A rejection needs feedback, written for the maker. reviewer_feedback is HQ's, for the reviewer who approved the ship, when signing off or rejecting at awaiting_hq.",
 		fields: map[string]map[string]any{"action": {"enum": []string{"approve", "reject", "send_back", "fraud_check"}}}},
 	"POST /api/review/submissions/{submissionID}/claim":   {tool: "review_claim_ship", scope: auth.ScopeReviewWrite, desc: "Claims a ship for the reviewer for 30 minutes, or renews their claim."},
 	"DELETE /api/review/submissions/{submissionID}/claim": {tool: "review_release_claim", scope: auth.ScopeReviewWrite, desc: "Lets go of a claimed ship."},
@@ -256,13 +252,12 @@ var mcpCatalog = map[string]mcpEntry{
 	"GET /api/admin/users": {tool: "admin_list_users", scope: auth.ScopeAdminRead, desc: "Finds people by part of their name, or their whole Slack ID. Without q, the newest 50. Emails aren't shown to assistants, nor searched.",
 		fields: map[string]map[string]any{"q": {"description": "Part of a name, or a whole Slack ID."}}},
 	"GET /api/admin/profile-reports": {tool: "admin_list_profile_reports", scope: auth.ScopeAdminRead, desc: "Open profile reports, oldest first."},
-	"GET /api/admin/review-settings": {tool: "admin_get_review_settings", scope: auth.ScopeAdminRead, desc: "The fraud check and pre-review settings."},
+	"GET /api/admin/review-settings": {tool: "admin_get_review_settings", scope: auth.ScopeAdminRead, desc: "The fraud check, pre-review and hard reject check settings."},
 	"GET /api/admin/reviewer-stats":  {tool: "admin_get_reviewer_stats", scope: auth.ScopeAdminRead, desc: "Reviews each person made in a period, by stage: what reviewers are paid by.", fields: dateRange},
 	"GET /api/admin/reviews": {tool: "admin_list_reviews", scope: auth.ScopeAdminRead, desc: "Every review in a period, oldest first.",
 		fields: with(dateRange, map[string]map[string]any{"reviewer": {"type": "integer", "minimum": 1, "description": "Only this reviewer's, by user id."}})},
 	"GET /api/admin/usage": {tool: "admin_get_usage", scope: auth.ScopeAdminRead, desc: "How the review tools were used in a period, by person, and reviews by weekday and hour.",
 		fields: with(dateRange, map[string]map[string]any{"reviewer": {"type": "integer", "minimum": 1, "description": "Only this reviewer, by user id."}})},
-	"GET /api/admin/event-poll":          {tool: "admin_get_event_poll", scope: auth.ScopeAdminRead, desc: "Every event poll response with each person's logged and shipped hours.", fields: csvHidden},
 	"GET /api/admin/role-invites":        {tool: "admin_list_role_invites", scope: auth.ScopeAdminRead, desc: "Roles waiting for people who haven't signed in yet."},
 	"GET /api/admin/special-stamp-types": {tool: "admin_list_special_stamp_types", scope: auth.ScopeAdminRead, desc: "Every special stamp type, with supply, how many were issued, and claim codes."},
 	"GET /api/admin/box-types":           {tool: "admin_list_box_types", scope: auth.ScopeAdminRead, desc: "Every box type with its drop table."},
@@ -284,7 +279,7 @@ var mcpCatalog = map[string]mcpEntry{
 	"PATCH /api/admin/users/{userID}": {tool: "admin_update_user", scope: auth.ScopeAdminWrite, confirm: true,
 		desc: "Changes someone's role, which review stages they can decide, or their Emporium access. Fields left out don't change. Superadmins can't be made or changed here."},
 	"PATCH /api/admin/review-settings": {tool: "admin_update_review_settings", scope: auth.ScopeAdminWrite, confirm: true,
-		desc: "Changes the fraud check and pre-review settings. Fields left out don't change."},
+		desc: "Changes the fraud check, pre-review and hard reject check settings. Fields left out don't change. auto_uphold_hard_rejects: hard rejects nobody checks within two days are upheld by themselves."},
 	"POST /api/admin/users/{userID}/boxes": {tool: "admin_grant_box", scope: auth.ScopeAdminWrite, confirm: true, desc: "Gives someone a box."},
 	"POST /api/admin/users/{userID}/special-stamps": {tool: "admin_grant_special_stamp", scope: auth.ScopeAdminWrite, confirm: true,
 		desc: "Gives someone a special stamp. It comes out of the stamp type's supply."},
