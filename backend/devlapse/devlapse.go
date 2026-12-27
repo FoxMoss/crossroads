@@ -28,6 +28,9 @@ import (
 
 const sampleVideo = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
 
+// Weather Station's first public timelapse uses this Lookout video.
+const lookoutDemoVideo = "https://lookout.hackclub-assets.com/timelapses/e6e14d36-73b8-4a4b-8899-32e1babbe258/edited.mp4"
+
 type Fake struct {
 	mu     sync.Mutex
 	owners map[string]owner // timelapses handed out by project, by ID
@@ -60,7 +63,11 @@ func (f *Fake) forProject(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		// Sessions in the last fortnight: 2h and 45m public, 1h30m unlisted.
 		created := time.Now().Add(-time.Duration([]int{3, 9, 5}[i]) * 24 * time.Hour).Truncate(time.Hour)
-		out = append(out, timelapse(id, fmt.Sprintf("%s, session %d", project, i+1), []string{"PUBLIC", "PUBLIC", "UNLISTED"}[i], created, []int{7200, 2700, 5400}[i], owner{hackatimeID: hkt}, ""))
+		video := sampleVideo
+		if project == "weather-station" && i == 0 {
+			video = lookoutDemoVideo
+		}
+		out = append(out, timelapse(id, fmt.Sprintf("%s, session %d", project, i+1), []string{"PUBLIC", "PUBLIC", "UNLISTED"}[i], created, []int{7200, 2700, 5400}[i], video, owner{hackatimeID: hkt}, ""))
 	}
 	write(w, map[string]any{"count": len(out), "timelapses": out})
 }
@@ -88,10 +95,11 @@ func (f *Fake) query(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created := time.Now().Add(-48 * time.Hour).Truncate(time.Hour)
-	write(w, map[string]any{"timelapse": timelapse(id, "Soldering the board", "UNLISTED", created, 5400, o, blocker)})
+	video := sampleVideo
+	write(w, map[string]any{"timelapse": timelapse(id, "Soldering the board", "UNLISTED", created, 5400, video, o, blocker)})
 }
 
-func timelapse(id, name, visibility string, created time.Time, seconds int, o owner, blocker string) map[string]any {
+func timelapse(id, name, visibility string, created time.Time, seconds int, video string, o owner, blocker string) map[string]any {
 	var hkt, slack, block any
 	if o.hackatimeID != "" {
 		hkt = o.hackatimeID
@@ -105,7 +113,7 @@ func timelapse(id, name, visibility string, created time.Time, seconds int, o ow
 	return map[string]any{
 		"id": id, "name": name, "description": "", "visibility": visibility,
 		"createdAt": created.UnixMilli(), "duration": seconds, "isDraft": false, "comments": []any{},
-		"playbackUrl": sampleVideo, "downloadUrl": sampleVideo, "thumbnailUrl": nil, "blocker": block,
+		"playbackUrl": video, "downloadUrl": video, "thumbnailUrl": nil, "blocker": block,
 		"owner": map[string]any{"id": "devowner", "handle": "dev-maker", "displayName": "Dev Maker", "hackatimeId": hkt, "slackId": slack},
 	}
 }
