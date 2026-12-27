@@ -42,7 +42,7 @@ var ErrPoirotNotFound = errors.New("Poirot has no analysis with that ID")
 
 type Config struct {
 	BaseURL      string // the API; defaults to https://api.lapse.hackclub.com
-	PoirotURL    string // https://430408f31a-541259.k.hackclub.dev/
+	PoirotURL    string // https://poirot.k.hackclub.dev/
 	PoirotSecret string
 	WebURL       string // the site, for links; defaults to https://lapse.hackclub.com
 	// Optional: a program key with timelapse:read and admin:read, so
@@ -59,7 +59,7 @@ type Client struct {
 func New(cfg Config) *Client {
 	return &Client{
 		baseURL:      strings.TrimRight(cmp.Or(cfg.BaseURL, "https://api.lapse.hackclub.com/"), "/"),
-		poirotURL:    strings.TrimRight(cmp.Or(cfg.PoirotURL, "https://430408f31a-541259.k.hackclub.dev/"), "/"),
+		poirotURL:    strings.TrimRight(cmp.Or(cfg.PoirotURL, "https://poirot.k.hackclub.dev/"), "/"),
 		poirotSecret: cfg.PoirotSecret,
 		webURL:       strings.TrimRight(cmp.Or(cfg.WebURL, "https://lapse.hackclub.com"), "/"),
 		programKey:   strings.TrimSpace(cfg.ProgramKey),
