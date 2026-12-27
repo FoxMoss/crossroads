@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,9 @@ import (
 // ErrNotFound means Lapse has no published timelapse with that ID that we
 // may see: a draft, a deleted one, or one still rendering.
 var ErrNotFound = errors.New("Lapse has no published timelapse with that ID")
+
+// ErrPoirotNotFound means Poirot has no analysis with that ID.
+var ErrPoirotNotFound = errors.New("Poirot has no analysis with that ID")
 
 type Config struct {
 	BaseURL      string // the API; defaults to https://api.lapse.hackclub.com
@@ -297,4 +301,69 @@ func (c *Client) SendLapsesForProcessing(ctx context.Context, report LapseList) 
 		return fmt.Errorf("lapse: %s: %s", cmp.Or(envelope.Error, "poirot error"), envelope.Message)
 	}
 	return nil
+}
+
+// PoirotLapses returns the newest Poirot analyses, as the JSON Poirot sent
+// ({"items": [...]}).
+func (c *Client) PoirotLapses(ctx context.Context, limit int) (json.RawMessage, error) {
+	return c.poirotGet(ctx, "/processLapses", url.Values{"limit": {strconv.Itoa(limit)}})
+}
+
+// PoirotLapsesByURLs returns the Poirot analyses for specific video URLs, as
+// the JSON Poirot sent ({"items": [...]}). Poirot filters by video_url instead
+// of returning its newest global list.
+func (c *Client) PoirotLapsesByURLs(ctx context.Context, urls []string) (json.RawMessage, error) {
+	query := url.Values{}
+	for _, u := range urls {
+		query.Add("video_url", u)
+	}
+	return c.poirotGet(ctx, "/processLapses", query)
+}
+
+// PoirotLapse returns one Poirot analysis's full JSON.
+func (c *Client) PoirotLapse(ctx context.Context, id string) (json.RawMessage, error) {
+	return c.poirotGet(ctx, "/processLapses/"+url.PathEscape(id), nil)
+}
+
+func (c *Client) poirotGet(ctx context.Context, path string, query url.Values) (json.RawMessage, error) {
+	endpoint := c.poirotURL + path
+	if len(query) > 0 {
+		endpoint += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.poirotSecret)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("lapse: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return nil, fmt.Errorf("lapse: %w", err)
+	}
+	body = bytes.TrimSpace(body)
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrPoirotNotFound
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var problem struct {
+			Error   string `json:"error"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(body, &problem) == nil && (problem.Message != "" || problem.Error != "") {
+			return nil, fmt.Errorf("lapse: poirot answered %s: %s", resp.Status, cmp.Or(problem.Message, problem.Error))
+		}
+		return nil, fmt.Errorf("lapse: poirot answered %s", resp.Status)
+	}
+	if len(body) == 0 {
+		return nil, fmt.Errorf("lapse: poirot answered %d with no body", resp.StatusCode)
+	}
+	if !json.Valid(body) {
+		return nil, fmt.Errorf("lapse: poirot answered %d, not JSON", resp.StatusCode)
+	}
+	return json.RawMessage(body), nil
 }

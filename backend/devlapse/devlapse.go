@@ -26,10 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-const sampleVideo = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
-
-// Weather Station's first public timelapse uses this Lookout video.
-const lookoutDemoVideo = "https://lookout.hackclub-assets.com/timelapses/e6e14d36-73b8-4a4b-8899-32e1babbe258/edited.mp4"
+const sampleVideo = "https://lookout.hackclub-assets.com/timelapses/240cdaf2-c8ab-4e27-8d02-000b0f85e7d1/edited.mp4"
 
 type Fake struct {
 	mu     sync.Mutex
@@ -64,9 +61,6 @@ func (f *Fake) forProject(w http.ResponseWriter, r *http.Request) {
 		// Sessions in the last fortnight: 2h and 45m public, 1h30m unlisted.
 		created := time.Now().Add(-time.Duration([]int{3, 9, 5}[i]) * 24 * time.Hour).Truncate(time.Hour)
 		video := sampleVideo
-		if project == "weather-station" && i == 0 {
-			video = lookoutDemoVideo
-		}
 		out = append(out, timelapse(id, fmt.Sprintf("%s, session %d", project, i+1), []string{"PUBLIC", "PUBLIC", "UNLISTED"}[i], created, []int{7200, 2700, 5400}[i], video, owner{hackatimeID: hkt}, ""))
 	}
 	write(w, map[string]any{"count": len(out), "timelapses": out})
